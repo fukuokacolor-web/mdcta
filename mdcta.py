@@ -75,9 +75,17 @@ def load_env(env_path: Path | None = None) -> dict[str, str]:
     return env
 
 
-def transform_markdown(md_text: str, env: dict[str, str]) -> str:
+# Markdownのコードブロック(```...```)とインラインコード(`...`)を保護する。
+# このパターン内の `{{cta:...}}` はマーカーとして展開せず、表示テキストとして残す。
+CODE_BLOCK_RE = re.compile(r"```.*?```", re.DOTALL)
+INLINE_CODE_RE = re.compile(r"`[^`\n]+`")
+
+
+def transform_markdown(md_text: str, env: dict[str, str]) -> tuple[str, int]:
     """Markdown 内のマーカーを書籍CTA HTMLブロックに置換する。
 
+    コードブロック(```...```)とインラインコード(`...`)の中にあるマーカーは
+    展開対象外(=表示テキストとして残す)。
     マーカー誤記時は ValueError を投げる(=ビルド停止+警告、5視点会議の決定事項)。
     """
     a_id = env.get("MOSHIMO_A_ID", "")
@@ -90,6 +98,16 @@ def transform_markdown(md_text: str, env: dict[str, str]) -> str:
     p_id = env.get("MOSHIMO_P_ID", "54")
     pc_id = env.get("MOSHIMO_PC_ID", "54")
     pl_id = env.get("MOSHIMO_PL_ID", "616")
+
+    # コードブロック・インラインコードを一時的にプレースホルダに退避
+    stashed: list[str] = []
+
+    def stash(m: re.Match) -> str:
+        stashed.append(m.group(0))
+        return f"\x00MDCTA_STASH_{len(stashed) - 1}\x00"
+
+    md_text_protected = CODE_BLOCK_RE.sub(stash, md_text)
+    md_text_protected = INLINE_CODE_RE.sub(stash, md_text_protected)
 
     found_count = 0
     errors: list[str] = []
@@ -133,7 +151,14 @@ def transform_markdown(md_text: str, env: dict[str, str]) -> str:
             intro=intro,
         )
 
-    output = MARKER_RE.sub(replace_one, md_text)
+    output = MARKER_RE.sub(replace_one, md_text_protected)
+
+    # 保護したコードブロック・インラインコードを戻す
+    def unstash(m: re.Match) -> str:
+        idx = int(m.group(1))
+        return stashed[idx]
+
+    output = re.sub(r"\x00MDCTA_STASH_(\d+)\x00", unstash, output)
 
     if errors:
         raise ValueError(
