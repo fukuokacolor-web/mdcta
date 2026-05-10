@@ -1,0 +1,25 @@
+# 環境変数(アフィリIDを含む)— GitHub に絶対に上げない
+.env
+.env.local
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+*.egg-info/
+.pytest_cache/
+.venv/
+venv/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+
+# OS
+.DS_Store
+Thumbs.db
+
+# 出力例(必要に応じて)
+examples/output.md
